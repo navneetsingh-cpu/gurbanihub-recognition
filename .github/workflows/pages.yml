@@ -1,8 +1,6 @@
 name: Publish recognition model
 on:
   workflow_dispatch:
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -13,7 +11,7 @@ concurrency:
 
 jobs:
   verify:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.release.tag_name == 'gurbani-asr-v5-int8-v1'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Verify release and prepare static files
