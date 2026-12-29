@@ -1,0 +1,65 @@
+name: Publish recognition model
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recognition-pages
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.release.tag_name == 'gurbani-asr-v5-int8-v1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify release and prepare static files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: gurbani-asr-v5-int8-v1
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern tokens.txt --pattern indicconformer-pa-ctc.onnx \
+            --pattern LICENSE.txt --pattern ATTRIBUTION.txt --pattern model-manifest.json
+          cd release
+          sha256sum --strict --check <<'CHECKSUMS'
+          31cb57eb66d4a8654522bc733dc6e186f6d94646f796fb267f52fa3e3216afe9  tokens.txt
+          44f48b0fb630ff10b92f8575df4466b6db98577f5d166f8eeaf1c3abcd2bf143  indicconformer-pa-ctc.onnx
+          c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE.txt
+          7415db30260b58646ba959530b9fd2f7b14b60b0a455c9c8f9bc09e3ee5241ec  ATTRIBUTION.txt
+          638bcd2da35f6f8d5eb537b800c57bfe068deb1862ff00c66562a3dfbc61c7ef  model-manifest.json
+          CHECKSUMS
+          root="../site/models/$TAG"
+          mkdir -p "$root/onnx-pa-only/int8"
+          cp tokens.txt "$root/onnx-pa-only/"
+          cp indicconformer-pa-ctc.onnx "$root/onnx-pa-only/int8/"
+          cp LICENSE.txt ATTRIBUTION.txt model-manifest.json "$root/"
+          cat > ../site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Gurbani Hub recognition model</title>
+          <style>body{max-width:38rem;margin:8vh auto;padding:1.25rem;font:1rem/1.65 system-ui;color:#2C2C2A;border-top:4px solid #BA7517}h1,a{color:#042C53}h1{font:2rem Georgia,serif}</style>
+          <main><h1>Gurbani Hub recognition model</h1>
+          <p><a href="https://gurbanihub.com/listen">Listen to Kirtan</a> uses STTM ASR Conformer V5 by Gurbani-AI-sevadaar to recognize Gurbani on your device.</p>
+          <p>The Punjabi INT8 model and tokenizer match the <a href="https://huggingface.co/Gurbani-AI-sevadaar/sttm-asr-conformer-v5/tree/a34bb807899a8f8917b24de80199f697c573f444">original files</a>. Please respect Gurbani and use the model for non-commercial purposes.</p>
+          <p><a href="models/gurbani-asr-v5-int8-v1/model-manifest.json">File checksums</a> ? <a href="models/gurbani-asr-v5-int8-v1/ATTRIBUTION.txt">Attribution</a> ? <a href="models/gurbani-asr-v5-int8-v1/LICENSE.txt">License</a></p></main></html>
+          HTML
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
